@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+      # Mesa lavapipe (software Vulkan) for the Dawn wrap smoke.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libvulkan1 mesa-vulkan-drivers
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npm run test:pure
+      # Patched Dawn on lavapipe, no OpenXR runtime. The probe in the webgpu
+      # group needs a live OpenXR runtime and is run by hand.
+      - run: npm run smoke:vk-wrap
+      - run: npm pack --dry-run
