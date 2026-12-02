@@ -12,6 +12,7 @@ export function installNavigatorGpu(gpu: { wgslLanguageFeatures?: unknown }, ada
   // Babylon expects the browser's Set-like GPUSupportedFeatures; dawn.node's is only iterable.
   const features = new Set(adapter.features);
   Object.defineProperty(device, "features", { value: new Set((device as unknown as { features: Iterable<string> }).features) });
+  guardBindGroups(device);
   // A lost device can't be replaced: the swapchain belongs to it. Without this,
   // Babylon "restores" onto the same dead device, again and again.
   let lost = false;
@@ -31,4 +32,28 @@ export function installNavigatorGpu(gpu: { wgslLanguageFeatures?: unknown }, ada
     requestAdapter: () => Promise.resolve(xrAdapter),
     getPreferredCanvasFormat: () => format,
   };
+}
+
+/**
+ * A device's createBindGroup checks each entry's resource first, as a browser's
+ * WebIDL binding does: Chrome throws a TypeError for a missing resource, but
+ * dawn.node aborted the process ("FATAL ERROR: Error::New
+ * napi_get_last_error_info"). Babylon passes one when a material leaves a
+ * texture unbound (it logs "Texture ... not found in the material context").
+ */
+export function guardBindGroups(device: object): void {
+  const target = device as { createBindGroup(descriptor: { entries?: Iterable<{ binding?: number; resource?: unknown }> }): unknown; __bindGroupsGuarded?: boolean };
+  if (target.__bindGroupsGuarded === true) return;
+  const createBindGroup = target.createBindGroup.bind(target);
+  target.createBindGroup = (descriptor) => {
+    for (const entry of descriptor?.entries ?? []) {
+      const resource = entry?.resource as { buffer?: unknown } | null | undefined;
+      const missing = resource === null || typeof resource !== "object" ? "resource" : "buffer" in resource && (resource.buffer === null || resource.buffer === undefined) ? "buffer" : null;
+      if (missing !== null) {
+        throw new TypeError(`Failed to execute 'createBindGroup' on 'GPUDevice': Failed to read the '${missing}' property of the entry for binding ${entry?.binding}: Required member is undefined.`);
+      }
+    }
+    return createBindGroup(descriptor);
+  };
+  Object.defineProperty(target, "__bindGroupsGuarded", { value: true });
 }

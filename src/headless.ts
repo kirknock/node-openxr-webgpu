@@ -14,6 +14,7 @@
 import { installBrowserEnvironment, type AppCanvas } from "@kirknock/node-openxr-core/platform/browser-env.js";
 import { installWebGpuBabylonBridges } from "./babylon-bridges.js";
 import { createWebGpuCanvas } from "./canvas.js";
+import { guardBindGroups } from "./dawn.js";
 import { GPU_BUFFER_USAGE_COPY_DST, GPU_BUFFER_USAGE_MAP_READ, GPU_MAP_MODE_READ, loadDawnNode } from "./native/dawn.js";
 
 /** The canvas's texture format: RGBA, so readPixels() needs no swizzle. */
@@ -22,7 +23,7 @@ const FORMAT = "rgba8unorm";
 export interface HeadlessWebGpu {
   /** The app's canvas: pass it to `new WebGPUEngine(canvas)`. */
   canvas: AppCanvas;
-  /** What the canvas shows, RGBA8 rows top first; call after a frame rendered. */
+  /** What the canvas shows at the page size (width x height), RGBA8 rows top first; call after a frame rendered. */
   readPixels(): Promise<Uint8Array>;
 }
 
@@ -49,7 +50,10 @@ function installHeadlessNavigatorGpu(): void {
       isFallbackAdapter: false,
       async requestDevice(descriptor?: unknown) {
         const device = await adapter.requestDevice(descriptor);
-        if (device !== null) Object.defineProperty(device, "features", { value: new Set(device.features) });
+        if (device !== null) {
+          Object.defineProperty(device, "features", { value: new Set(device.features) });
+          guardBindGroups(device);
+        }
         return device;
       },
     };
@@ -81,27 +85,53 @@ export async function startHeadlessWebGPU(width: number, height: number, device:
   installHeadlessNavigatorGpu();
   const canvas = await installBrowserEnvironment(width, height, () => createWebGpuCanvas(width, height));
   await installWebGpuBabylonBridges();
-  const context = (canvas as unknown as { getContext(type: string): { getCurrentTexture(): { format: string } } }).getContext("webgpu");
-  const bytesPerRow = Math.ceil((width * 4) / 256) * 256;
+  const context = (canvas as unknown as { getContext(type: string): { getCurrentTexture(): { format: string; width: number; height: number } } }).getContext("webgpu");
   return {
     canvas,
     async readPixels() {
       const gpuDevice = device() as Device;
       const texture = context.getCurrentTexture();
-      const buffer = gpuDevice.createBuffer({ size: bytesPerRow * height, usage: GPU_BUFFER_USAGE_COPY_DST | GPU_BUFFER_USAGE_MAP_READ });
+      // The canvas texture is the canvas's size, which a page may change (setHardwareScalingLevel).
+      const [tw, th] = [texture.width, texture.height];
+      const bytesPerRow = Math.ceil((tw * 4) / 256) * 256;
+      const buffer = gpuDevice.createBuffer({ size: bytesPerRow * th, usage: GPU_BUFFER_USAGE_COPY_DST | GPU_BUFFER_USAGE_MAP_READ });
       const encoder = gpuDevice.createCommandEncoder();
-      encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow, rowsPerImage: height }, [width, height, 1]);
+      encoder.copyTextureToBuffer({ texture }, { buffer, bytesPerRow, rowsPerImage: th }, [tw, th, 1]);
       gpuDevice.queue.submit([encoder.finish()]);
       await buffer.mapAsync(GPU_MAP_MODE_READ);
       const mapped = new Uint8Array(buffer.getMappedRange());
-      const out = new Uint8Array(width * height * 4);
-      for (let y = 0; y < height; y++) out.set(mapped.subarray(y * bytesPerRow, y * bytesPerRow + width * 4), y * width * 4);
+      let out: Uint8Array = new Uint8Array(tw * th * 4);
+      for (let y = 0; y < th; y++) out.set(mapped.subarray(y * bytesPerRow, y * bytesPerRow + tw * 4), y * tw * 4);
       buffer.unmap();
       buffer.destroy();
       if (texture.format.startsWith("bgra")) {
         for (let i = 0; i < out.length; i += 4) [out[i], out[i + 2]] = [out[i + 2], out[i]];
       }
+      if (tw !== width || th !== height) out = scaleBilinear(out, tw, th, width, height);
       return out;
     },
   };
+}
+
+/**
+ * What the page shows of a canvas whose size differs from its page size: the
+ * canvas scaled to it, bilinear as a browser draws it (at 2:1 each pixel is
+ * the mean of a 2x2 block).
+ */
+function scaleBilinear(src: Uint8Array, sw: number, sh: number, w: number, h: number): Uint8Array {
+  const out = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(sh - 1, Math.max(0, ((y + 0.5) * sh) / h - 0.5));
+    const y0 = Math.floor(fy), y1 = Math.min(sh - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(sw - 1, Math.max(0, ((x + 0.5) * sw) / w - 0.5));
+      const x0 = Math.floor(fx), x1 = Math.min(sw - 1, x0 + 1), tx = fx - x0;
+      for (let c = 0; c < 4; c++) {
+        const top = src[(y0 * sw + x0) * 4 + c]! * (1 - tx) + src[(y0 * sw + x1) * 4 + c]! * tx;
+        const bottom = src[(y1 * sw + x0) * 4 + c]! * (1 - tx) + src[(y1 * sw + x1) * 4 + c]! * tx;
+        out[(y * w + x) * 4 + c] = Math.round(top * (1 - ty) + bottom * ty);
+      }
+    }
+  }
+  return out;
 }
