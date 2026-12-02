@@ -7,7 +7,9 @@ The WebGPU renderer: `startNodeXRWebGPU()` (`platform.ts`), Dawn's
 `navigator.gpu` on the device OpenXR created (`dawn.ts`), a Vulkan session
 with one array-layer swapchain (`native/`), and `XRGPUBinding` on IWER
 (`xr/`). Rendering is zero-copy into the OpenXR Vulkan swapchain
-(`XR_KHR_vulkan_enable2`). Tool: `probe-webgpu-xr`.
+(`XR_KHR_vulkan_enable2`). Without a session, `startHeadlessWebGPU()`
+(`headless.ts`) gives Babylon.js WebGPU on Dawn's own device, with
+`readPixels()`, for tests and tools. Tool: `probe-webgpu-xr`.
 
 Linux x64 (glibc) only: needs a Vulkan driver, the patched `dawn.node` from
 [`@kirknock/node-openxr-dawn`](https://www.npmjs.com/package/@kirknock/node-openxr-dawn)

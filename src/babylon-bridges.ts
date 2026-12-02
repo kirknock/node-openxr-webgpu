@@ -100,10 +100,26 @@ async function loadCompiler(assets: URL, name: "glslang" | "twgsl"): Promise<unk
   G.__dirname ??= fileURLToPath(new URL(".", script));
   G.__filename ??= fileURLToPath(script);
   G.require ??= createRequire(fileURLToPath(script));
-  const module = (await import(pathToFileURL(fileURLToPath(script)).href)) as Record<string, unknown>;
-  const factory = [module.default, module[name], G[name]].find((candidate) => typeof candidate === "function" && !lazyFactories.has(candidate));
-  if (factory === undefined) throw new Error(`${script.href}: no ${name} factory`);
-  return (factory as CompilerFactory)(fileURLToPath(new URL(`${name}/${name}.wasm`, assets)));
+  // Emscripten's Node path registers process handlers that rethrow: from then
+  // on any uncaught error anywhere ended the process (exit 7), where a page
+  // would log it. Whatever the compiler adds is taken off again.
+  const events = ["uncaughtException", "unhandledRejection"] as const;
+  type Listener = (...args: unknown[]) => void;
+  const emitter = process as unknown as { listeners(event: string): Listener[]; removeListener(event: string, listener: Listener): unknown };
+  const listeners = (event: string): Listener[] => emitter.listeners(event);
+  const before = new Map(events.map((event) => [event, new Set(listeners(event))]));
+  try {
+    const module = (await import(pathToFileURL(fileURLToPath(script)).href)) as Record<string, unknown>;
+    const factory = [module.default, module[name], G[name]].find((candidate) => typeof candidate === "function" && !lazyFactories.has(candidate));
+    if (factory === undefined) throw new Error(`${script.href}: no ${name} factory`);
+    return await (factory as CompilerFactory)(fileURLToPath(new URL(`${name}/${name}.wasm`, assets)));
+  } finally {
+    for (const event of events) {
+      for (const listener of listeners(event)) {
+        if (!before.get(event)!.has(listener)) emitter.removeListener(event, listener);
+      }
+    }
+  }
 }
 
 const lazyFactories = new Set<unknown>();
@@ -122,9 +138,18 @@ async function installShaderCompilers(): Promise<void> {
     lazyFactories.add(lazy);
     G.self[name] = lazy;
   }
-  // Without a jsPath Babylon goes straight to self.twgsl instead of a script tag.
+  // Without a jsPath Babylon goes straight to self.twgsl instead of a script
+  // tag. A jsPath an app passes to initAsync (Babylon's test harness points it
+  // at its dev server) is dropped too: loaded as a script, twgsl's Node path
+  // read its .wasm with fs from a file: URL and aborted the process, and it
+  // replaced self.twgsl. glslang needs nothing: Babylon tries self.glslang first.
   const { WebGPUTintWASM } = await import("@babylonjs/core/Engines/WebGPU/webgpuTintWASM.js");
-  (WebGPUTintWASM as unknown as { _TwgslDefaultOptions: unknown })._TwgslDefaultOptions = { wasmPath: "twgsl.wasm" };
+  const tint = WebGPUTintWASM as unknown as { _TwgslDefaultOptions: unknown; prototype: { initTwgsl(options?: Record<string, unknown>): Promise<void> } };
+  tint._TwgslDefaultOptions = { wasmPath: "twgsl.wasm" };
+  const initTwgsl = tint.prototype.initTwgsl;
+  tint.prototype.initTwgsl = function (options?: Record<string, unknown>): Promise<void> {
+    return initTwgsl.call(this, options?.twgsl !== undefined ? options : { ...options, jsPath: undefined, wasmPath: "twgsl.wasm" });
+  };
 }
 
 /**
