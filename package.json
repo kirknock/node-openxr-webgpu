@@ -1,6 +1,6 @@
 {
   "name": "@kirknock/node-openxr-webgpu",
-  "version": "0.3.3",
+  "version": "0.3.5",
   "type": "module",
   "description": "The WebGPU renderer: Dawn's navigator.gpu on the device OpenXR created, rendering zero-copy into a Vulkan swapchain (XR_KHR_vulkan_enable2).",
   "license": "MIT",
