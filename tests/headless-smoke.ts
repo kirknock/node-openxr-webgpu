@@ -13,6 +13,7 @@
  *   - the compilers leave no uncaughtException/unhandledRejection handlers
  */
 import { startHeadlessWebGPU } from "../src/headless.js";
+import { xrEnv, xrEnvDebug } from "@kirknock/node-openxr-core/config/config.js";
 
 const SIZE = 64;
 
@@ -26,7 +27,7 @@ type Any = Record<string, any>;
 async function main(): Promise<void> {
   const handlersBefore = process.listenerCount("uncaughtException") + process.listenerCount("unhandledRejection");
   let current: Any | null = null;
-  const page = await startHeadlessWebGPU(SIZE, SIZE, () => current?._device);
+  const page = await startHeadlessWebGPU(SIZE, SIZE, () => current?._device, xrEnv(process.env, xrEnvDebug(process.env)));
   const BABYLON = (await import("@babylonjs/core")) as Any;
 
   /** One frame: WebGPU submits its commands when the frame ends. */

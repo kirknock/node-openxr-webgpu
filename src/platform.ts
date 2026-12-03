@@ -3,7 +3,7 @@
  * around a Vulkan session, with WebGPU rendering straight into the swapchain's
  * images. Behind a dynamic import, so a WebGL run never loads dawn.node.
  */
-import { xrEnv } from "@kirknock/node-openxr-core/config.js";
+import type { XrEnv } from "@kirknock/node-openxr-core/config/xr-env.js";
 import { createWebGpuCanvas } from "./canvas.js";
 import { installNavigatorGpu } from "./dawn.js";
 import { installWebGpuBabylonBridges } from "./babylon-bridges.js";
@@ -25,11 +25,11 @@ export interface WebGpuInternals {
 
 /** `readable`: swapchain images may be copied out, for pixel checks in tests. */
 export async function startNodeXRWebGPU(
-  options: { applicationName?: string; passthrough?: boolean; readable?: boolean } = {},
+  options: { applicationName?: string; passthrough?: boolean; readable?: boolean; env: XrEnv },
 ): Promise<NodeXrPlatform<WebGpuInternals>> {
-  return startPlatform<GpuTexture, WebGpuInternals>(options, async (profile, timing, applicationName, iwerDevice) => {
-    const graphics = new WebGpuSessionGraphics({ validate: xrEnv().webgpuValidate, readable: options.readable === true });
-    const session = new OpenXrSession<GpuTexture>(profile, timing, graphics);
+  return startPlatform<GpuTexture, WebGpuInternals>(options, async (profile, timing, applicationName, iwerDevice, env) => {
+    const graphics = new WebGpuSessionGraphics({ validate: env.webgpuValidate, readable: options.readable === true });
+    const session = new OpenXrSession<GpuTexture>(profile, timing, graphics, env);
     // Starts opaque; run() switches to see-through if the app enters immersive-ar.
     await session.init(applicationName, { seeThrough: false });
     const swapchain = graphics.swapchains!;
@@ -37,7 +37,7 @@ export async function startNodeXRWebGPU(
 
     const target: FrameTarget = { device: graphics.device, format, width, height, eyeCount, colorTexture: null };
     installWebGpuLayers(iwerDevice, target);
-    const canvas = await installBrowserEnvironment(width * eyeCount, height, () => createWebGpuCanvas(width * eyeCount, height));
+    const canvas = await installBrowserEnvironment(width * eyeCount, height, () => createWebGpuCanvas(width * eyeCount, height), env);
     installNavigatorGpu(graphics.gpu, graphics.adapter, graphics.device, format);
     await installWebGpuBabylonBridges();
 

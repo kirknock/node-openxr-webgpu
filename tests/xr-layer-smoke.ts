@@ -12,7 +12,7 @@
  *   5. projections land in WebGPU's [0,1] depth range, however often they are read
  *   6. the renderer option: webgl2 by default, and a typo is an error
  */
-import { parseRenderer } from "@kirknock/node-openxr-core/config.js";
+import { parseRenderer, xrEnvDebug } from "@kirknock/node-openxr-core/config/config.js";
 import { installIwerRuntime, setEyeViewSource, type EyeView } from "@kirknock/node-openxr-core/webxr/iwer-runtime.js";
 import { installWebGpuLayers, remapProjectionDepth } from "../src/xr/install.js";
 import type { FrameTarget } from "../src/xr/frame-target.js";
@@ -38,7 +38,7 @@ async function main(): Promise<void> {
   }
   if (!typo) fail("an unknown renderer must be an error");
 
-  const { device, pump } = installIwerRuntime();
+  const { device, pump } = installIwerRuntime(xrEnvDebug(process.env));
   device.stereoEnabled = true;
   const eye = (x: number): EyeView => ({
     position: { x, y: 1.6, z: 0 },

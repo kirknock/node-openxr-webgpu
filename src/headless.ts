@@ -12,6 +12,7 @@
  * needs a new one.
  */
 import { installBrowserEnvironment, type AppCanvas } from "@kirknock/node-openxr-core/platform/browser-env.js";
+import type { XrEnv } from "@kirknock/node-openxr-core/config/xr-env.js";
 import { installWebGpuBabylonBridges } from "./babylon-bridges.js";
 import { createWebGpuCanvas } from "./canvas.js";
 import { guardBindGroups } from "./dawn.js";
@@ -81,9 +82,9 @@ type Buffer = { mapAsync(mode: number): Promise<void>; getMappedRange(): ArrayBu
  * `device()` names the device to read back with, normally the app engine's
  * (Babylon: `engine._device`); its canvas context must have been configured.
  */
-export async function startHeadlessWebGPU(width: number, height: number, device: () => unknown): Promise<HeadlessWebGpu> {
+export async function startHeadlessWebGPU(width: number, height: number, device: () => unknown, env: XrEnv): Promise<HeadlessWebGpu> {
   installHeadlessNavigatorGpu();
-  const canvas = await installBrowserEnvironment(width, height, () => createWebGpuCanvas(width, height));
+  const canvas = await installBrowserEnvironment(width, height, () => createWebGpuCanvas(width, height), env);
   await installWebGpuBabylonBridges();
   const context = (canvas as unknown as { getContext(type: string): { getCurrentTexture(): { format: string; width: number; height: number } } }).getContext("webgpu");
   return {

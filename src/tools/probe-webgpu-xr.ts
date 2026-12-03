@@ -15,7 +15,8 @@
  *     in view, as with the dev VM's fixed head.
  * On a package: XR_RUNTIME_JSON=<manifest> node dist/tools/probe-webgpu-xr.js
  */
-import { resolveProfile } from "@kirknock/node-openxr-core/profile.js";
+import { resolveProfile } from "@kirknock/node-openxr-core/config/profile.js";
+import { xrEnv, xrEnvDebug } from "@kirknock/node-openxr-core/config/config.js";
 import { FrameTiming } from "@kirknock/node-openxr-core/timing.js";
 import { argInt } from "@kirknock/node-openxr-core/args.js";
 import { OpenXrSession, type DirectFrameRenderer, type EyeViewPose } from "@kirknock/node-openxr-core/xr/session.js";
@@ -222,7 +223,8 @@ async function main(): Promise<void> {
   const verifyPixels = process.argv.includes("--verify-pixels");
   // The app's own session and WebGPU graphics; only the drawing below is the probe's.
   const graphics = new WebGpuSessionGraphics({ validate: process.argv.includes("--validate"), readable: verifyPixels });
-  const session = new OpenXrSession<GpuTexture>({ ...resolveProfile(), passthrough: false }, new FrameTiming(false), graphics);
+  const env = xrEnv(process.env, xrEnvDebug(process.env));
+  const session = new OpenXrSession<GpuTexture>({ ...resolveProfile(env), passthrough: false }, new FrameTiming(false), graphics, env);
   await session.init("node-openxr-webgpu-probe", { seeThrough: false });
   const { device } = graphics;
   const swapchain = graphics.swapchains!;
