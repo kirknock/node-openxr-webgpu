@@ -1,6 +1,6 @@
 {
   "name": "@kirknock/node-openxr-webgpu",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "type": "module",
   "description": "The WebGPU renderer: Dawn's navigator.gpu on the device OpenXR created, rendering zero-copy into a Vulkan swapchain (XR_KHR_vulkan_enable2).",
   "license": "MIT",
@@ -55,8 +55,8 @@
     "prepack": "npm run build"
   },
   "peerDependencies": {
-    "@kirknock/node-openxr-core": "^0.3.8",
-    "@kirknock/node-openxr-dawn": "^0.3.8",
+    "@kirknock/node-openxr-core": "^0.3.9",
+    "@kirknock/node-openxr-dawn": "^0.3.9",
     "@babylonjs/core": "9.33.2",
     "iwer": "2.7.0",
     "koffi": "2.16.3"
@@ -69,8 +69,8 @@
   "devDependencies": {
     "@babylonjs/core": "9.33.2",
     "@babylonjs/loaders": "9.33.2",
-    "@kirknock/node-openxr-core": "^0.3.8",
-    "@kirknock/node-openxr-dawn": "^0.3.8",
+    "@kirknock/node-openxr-core": "^0.3.9",
+    "@kirknock/node-openxr-dawn": "^0.3.9",
     "@napi-rs/canvas": "1.0.11",
     "@types/node": "^24.0.0",
     "@types/webxr": "^0.5.14",
